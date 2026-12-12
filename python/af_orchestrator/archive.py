@@ -28,7 +28,6 @@ class TamperEvidentArchive:
                 )
             """)
             conn.commit()
-
     def _compute_record_hash(self, record_data, prev_hash):
         canonical = json.dumps({
             "prev_hash": prev_hash,
@@ -36,12 +35,14 @@ class TamperEvidentArchive:
             "variable_name": record_data["variable_name"],
             "value_json": record_data["value_json"],
             "timestamp_observed": record_data["timestamp_observed"],
+            "timestamp_ingested": record_data["timestamp_ingested"],
             "source_id": record_data["source_id"],
             "provenance_hash": record_data["provenance_hash"],
             "uncertainty_state": record_data["uncertainty_state"],
+            "created_at": record_data["created_at"],
         }, sort_keys=True, separators=(',', ':'))
         return hashlib.sha256(canonical.encode()).hexdigest()
-
+    
     def _get_last_hash(self):
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
@@ -52,6 +53,11 @@ class TamperEvidentArchive:
 
     def append_update(self, update):
         value_json = json.dumps(update["value"], sort_keys=True)
+        created_at = datetime.now(timezone.utc).isoformat()
+        
+        # Query database for latest hash to prevent race conditions
+        prev_hash = self._get_last_hash()
+        
         record_data = {
             "entity_id": update["entity_id"],
             "variable_name": update["variable_name"],
@@ -61,10 +67,10 @@ class TamperEvidentArchive:
             "source_id": update["provenance"]["source_id"],
             "provenance_hash": update["provenance"]["provenance_hash"],
             "uncertainty_state": json.dumps(update["uncertainty"], sort_keys=True),
+            "created_at": created_at,
         }
-        record_hash = self._compute_record_hash(record_data, self._last_hash)
-        created_at = datetime.now(timezone.utc).isoformat()
-
+        record_hash = self._compute_record_hash(record_data, prev_hash)
+        
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
                 INSERT INTO state_updates (
@@ -73,7 +79,7 @@ class TamperEvidentArchive:
                     provenance_hash, uncertainty_state, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
-                record_hash, self._last_hash,
+                record_hash, prev_hash,
                 record_data["entity_id"], record_data["variable_name"],
                 record_data["value_json"], record_data["timestamp_observed"],
                 record_data["timestamp_ingested"], record_data["source_id"],

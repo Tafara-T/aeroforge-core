@@ -49,8 +49,8 @@ impl PyFeasibilityAnalyzer {
                             ConstraintOperator::NotEqual => (actual - required).abs() <= 0.001,
                         }
                     }
-                    (None, _) => true, // Missing attribute is a violation if constrained
-                    _ => false, // Simplified for Stage 2 initiation
+                    (None, _) => true, // Missing attribute is a violation
+                    _ => true, // Type mismatch or unsupported type is a violation (fail-closed)
                 };
 
                 if violated {

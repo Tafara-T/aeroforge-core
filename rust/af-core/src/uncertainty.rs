@@ -73,10 +73,13 @@ impl UncertaintyManager {
             }
         };
 
-        // Check policy validity
+        // Check policy validity window
+        if current_time < policy.validity.valid_from {
+            return Ok(StateQuality::Invalid { reason: "Policy not yet valid".to_string() });
+        }
         if let Some(valid_until) = &policy.validity.valid_until {
             if current_time > *valid_until {
-                return Ok(StateQuality::Invalid { reason: "Policy expired".to_string() });
+            return Ok(StateQuality::Invalid { reason: "Policy expired".to_string() });
             }
         }
 

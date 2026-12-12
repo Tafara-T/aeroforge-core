@@ -64,7 +64,8 @@ impl PyPayloadLinkModeler {
                 (ValueRange { min: None, max: Some(max) }, StateValue::Float { value, .. }) => {
                     value <= max
                 }
-                _ => true, // Fallback for non-float or unbounded limits
+                // Fail-closed: non-float observations cannot satisfy numeric limits
+                _ => false, 
             };
 
             results.push(json!({

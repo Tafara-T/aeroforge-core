@@ -34,7 +34,7 @@ impl RealityModel {
             }
             crate::types::AfValue::Categorical(s) => StateValue::Text(s),
             crate::types::AfValue::Boolean(b) => StateValue::Boolean(b),
-            crate::types::AfValue::Structured(_) => StateValue::Null, // TODO: handle structured
+                        crate::types::AfValue::Structured(v) => StateValue::Text(v.to_string()), // Serialize structured data to JSON string to preserve it
             crate::types::AfValue::Null => StateValue::Null,
         };
 

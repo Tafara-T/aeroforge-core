@@ -160,6 +160,25 @@ pub fn predict_fuel_endurance(
     let total_fuel: f64 = tanks.iter().map(|t| t.contents_lbs).sum();
     let total_flow_pps: f64 = engines.iter().map(|e| e.flow_pps).sum();
 
+        if !total_fuel.is_finite() {
+        return make_null_prediction(
+            "remaining_flight_time_min",
+            "Fuel sum overflowed to infinity",
+            model_id,
+            model_version,
+            input_obs,
+        );
+    }
+    if !total_flow_pps.is_finite() {
+        return make_null_prediction(
+            "remaining_flight_time_min",
+            "Flow sum overflowed to infinity",
+            model_id,
+            model_version,
+            input_obs,
+        );
+    }
+
     if total_flow_pps <= 0.0 {
         return make_null_prediction(
             "remaining_flight_time_min",
@@ -223,7 +242,7 @@ pub fn predict_link_reliability(
     radio: &RadioConfig,
     input_obs: Vec<SourceReference>,
 ) -> CapabilityPrediction {
-    let model_id = "link_reliability_v1";
+        let model_id = "link_reliability_v1";
     let model_version = "1.0.0";
 
     if !is_valid_positive(radio.freq_mhz) {
@@ -235,6 +254,57 @@ pub fn predict_link_reliability(
             input_obs,
         );
     }
+
+    if !is_valid_finite(radio.tx_power_dbm) {
+        return make_null_prediction(
+            "link_degradation_risk_score",
+            "Invalid tx_power_dbm",
+            model_id,
+            model_version,
+            input_obs,
+        );
+    }
+
+    if !is_valid_finite(radio.tx_gain_dbi) {
+        return make_null_prediction(
+            "link_degradation_risk_score",
+            "Invalid tx_gain_dbi",
+            model_id,
+            model_version,
+            input_obs,
+        );
+    }
+
+    if !is_valid_finite(radio.rx_gain_dbi) {
+        return make_null_prediction(
+            "link_degradation_risk_score",
+            "Invalid rx_gain_dbi",
+            model_id,
+            model_version,
+            input_obs,
+        );
+    }
+
+    if !is_valid_finite(radio.rx_sensitivity_dbm) {
+        return make_null_prediction(
+            "link_degradation_risk_score",
+            "Invalid rx_sensitivity_dbm",
+            model_id,
+            model_version,
+            input_obs,
+        );
+    }
+
+    if !is_valid_finite(radio.fade_margin_db) {
+        return make_null_prediction(
+            "link_degradation_risk_score",
+            "Invalid fade_margin_db",
+            model_id,
+            model_version,
+            input_obs,
+        );
+    }
+
 
     for (name, pos) in [("aircraft", ac_pos), ("ground_station", gs_pos)] {
         if !is_valid_finite(pos.latitude)

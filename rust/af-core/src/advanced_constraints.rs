@@ -97,35 +97,54 @@ impl PyAdvancedConstraintEvaluator {
                                     enforcement: constraint.enforcement.clone(),
                                 }
                             } else {
-                                // Evaluate the constraint (simplified for Stage 2: exact match or basic comparison)
-                                // For this test, we'll do a simple equality check for demonstration
-                                let is_satisfied = match (&constraint.required_value, state_value) {
-                                    (StateValue::Float { value: req, .. }, StateValue::Float { value: actual, .. }) => {
-                                        (actual - req).abs() < 0.001 // Tolerance for float comparison
-                                    }
-                                    (StateValue::Text(req), StateValue::Text(actual)) => req == actual,
-                                    (StateValue::Boolean(req), StateValue::Boolean(actual)) => req == actual,
-                                    _ => false, // Fallback for unimplemented types in this demo
-                                };
+   // Evaluate the constraint with explicit, fail-closed outcomes
+   let outcome = match (&constraint.required_value, state_value) {
+       (StateValue::Float { value: req, .. }, StateValue::Float { value: actual, .. }) => {
+           if (actual - req).abs() < 0.001 {
+               ConstraintEvaluationOutcome::Satisfied
+           } else {
+               ConstraintEvaluationOutcome::Violated {
+                   actual_value: state_value.clone(),
+                   required_value: constraint.required_value.clone(),
+                   evidence: e.metadata.source_references.clone(),
+               }
+           }
+       }
+       (StateValue::Text(req), StateValue::Text(actual)) => {
+           if req == actual {
+               ConstraintEvaluationOutcome::Satisfied
+           } else {
+               ConstraintEvaluationOutcome::Violated {
+                   actual_value: state_value.clone(),
+                   required_value: constraint.required_value.clone(),
+                   evidence: e.metadata.source_references.clone(),
+               }
+           }
+       }
+       (StateValue::Boolean(req), StateValue::Boolean(actual)) => {
+           if req == actual {
+               ConstraintEvaluationOutcome::Satisfied
+           } else {
+               ConstraintEvaluationOutcome::Violated {
+                   actual_value: state_value.clone(),
+                   required_value: constraint.required_value.clone(),
+                   evidence: e.metadata.source_references.clone(),
+               }
+           }
+       }
+       // Fail-closed fallback for unsupported types (Integer, Array, Structured, etc.)
+       _ => ConstraintEvaluationOutcome::MissingEvidence {
+           required_attribute: attribute_id.clone(),
+           required_entity: entity_id.clone(),
+           reason: "Constraint evaluation unsupported for this state value type".to_string(),
+       },
+   };
 
-                                if is_satisfied {
-                                    ConstraintEvaluationResult {
-                                        constraint_id: constraint.constraint_id.clone(),
-                                        outcome: ConstraintEvaluationOutcome::Satisfied,
-                                        enforcement: constraint.enforcement.clone(),
-                                    }
-                                } else {
-                                    ConstraintEvaluationResult {
-                                        constraint_id: constraint.constraint_id.clone(),
-                                        outcome: ConstraintEvaluationOutcome::Violated {
-                                            actual_value: state_value.clone(),
-                                            required_value: constraint.required_value.clone(),
-                                            evidence: e.metadata.source_references.clone(),
-                                        },
-                                        enforcement: constraint.enforcement.clone(),
-                                    }
-                                }
-                            }
+   ConstraintEvaluationResult {
+       constraint_id: constraint.constraint_id.clone(),
+       outcome,
+       enforcement: constraint.enforcement.clone(),
+   }                            }
                         }
                     }
                 }
