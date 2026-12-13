@@ -94,13 +94,13 @@ class TamperEvidentArchive:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
                 "SELECT record_hash, prev_hash, entity_id, variable_name, value_json, "
-                "timestamp_observed, source_id, provenance_hash, uncertainty_state "
+                "timestamp_observed, timestamp_ingested, source_id, provenance_hash, uncertainty_state, created_at "
                 "FROM state_updates ORDER BY id ASC"
             )
             expected_prev_hash = "0" * 64
             for row in cursor:
                 (record_hash, prev_hash, entity_id, variable_name, value_json,
-                 timestamp_observed, source_id, provenance_hash, uncertainty_state) = row
+                 timestamp_observed, timestamp_ingested, source_id, provenance_hash, uncertainty_state, created_at) = row
                 if prev_hash != expected_prev_hash:
                     return False
                 record_data = {
@@ -108,9 +108,11 @@ class TamperEvidentArchive:
                     "variable_name": variable_name,
                     "value_json": value_json,
                     "timestamp_observed": timestamp_observed,
+                    "timestamp_ingested": timestamp_ingested,
                     "source_id": source_id,
                     "provenance_hash": provenance_hash,
                     "uncertainty_state": uncertainty_state,
+                    "created_at": created_at,
                 }
                 expected_hash = self._compute_record_hash(record_data, prev_hash)
                 if record_hash != expected_hash:

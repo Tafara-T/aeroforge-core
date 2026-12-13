@@ -366,8 +366,9 @@ pub fn evaluate_predictive_risk(
             let entity_id = pred.attribute.0.clone();
             
             // Determine severity based on keyword intensity
-            let severity = if rationale.to_lowercase().contains("infeasible") || 
-                              rationale.to_lowercase().contains("exceeds") {
+            let lower_rationale = rationale.to_lowercase();
+            let severity = if lower_rationale.contains("infeasible") || 
+                              lower_rationale.contains("exceed") {
                 SeverityLevel::Critical
             } else {
                 SeverityLevel::High

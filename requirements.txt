@@ -1,0 +1,3 @@
+# Aeroforge Python Dependencies
+# Stage 5: Real Telemetry Integration
+pymavlink>=2.4.0
