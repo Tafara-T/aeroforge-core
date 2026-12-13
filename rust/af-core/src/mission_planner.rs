@@ -1,12 +1,44 @@
+use serde::{Serialize, Deserialize};
 use crate::mission_contracts::{
     PlanningResult, MissionAlternative, PlanningMetadata, TaskGraph, TaskDependency,
     DecompositionMethod, TaskDecompositionRules, ObjectiveType, ObjectiveValue,
     ResourceConsumption, AggregateConstraintResult, RiskAssessment, ConfidenceAssessment, CalibrationMethod,
 };
 use crate::mission_model::Task;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use pyo3::prelude::*;
 use pyo3::exceptions::PyValueError;
+
+// ============================================================================
+// STAGE 4: Local Planning Types (Scoped to mission_planner.rs)
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SeverityLevel {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum TriggerType {
+    ResourceConflict,
+    PredictiveFailure,
+    DeadlineViolation,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReplanningTrigger {
+    pub trigger_type: TriggerType,
+    pub affected_resource_id: String,
+    pub affected_entity_id: Option<String>, // task_id or segment_id
+    pub severity: SeverityLevel,
+    pub rationale: String,
+    pub suggested_action: String,
+}
+
+// ============================================================================
 
 #[pyclass]
 pub struct PyMissionPlanner {
@@ -181,6 +213,70 @@ impl PyMissionPlanner {
         serde_json::to_string(&result)
             .map_err(|e| PyValueError::new_err(format!("Failed to serialize result: {}", e)))
     }
+
+    // =========================================================================
+    // STAGE 4: PyO3 Bindings for Advanced Task Graph Optimization
+    // =========================================================================
+
+    #[pyo3(signature = (predictions_json, schedule_json))]
+    pub fn evaluate_predictive_risk_py(
+        &self,
+        predictions_json: String,
+        schedule_json: String,
+    ) -> PyResult<String> {
+        let predictions: Vec<crate::mission_contracts::CapabilityPrediction> = serde_json::from_str(&predictions_json)
+            .map_err(|e| PyValueError::new_err(format!("Failed to parse predictions: {}", e)))?;
+        let schedule: Vec<crate::mission_model::TaskScheduleEntry> = serde_json::from_str(&schedule_json)
+            .map_err(|e| PyValueError::new_err(format!("Failed to parse schedule: {}", e)))?;
+
+        let triggers = evaluate_predictive_risk(&predictions, &schedule);
+        serde_json::to_string(&triggers)
+            .map_err(|e| PyValueError::new_err(format!("Failed to serialize triggers: {}", e)))
+    }
+
+    #[pyo3(signature = (schedule_json))]
+    pub fn resolve_resource_conflicts_py(
+        &self,
+        schedule_json: String,
+    ) -> PyResult<String> {
+        let schedule: Vec<crate::mission_model::TaskScheduleEntry> = serde_json::from_str(&schedule_json)
+            .map_err(|e| PyValueError::new_err(format!("Failed to parse schedule: {}", e)))?;
+
+        let (resolved_schedule, triggers) = resolve_resource_conflicts(schedule);
+        let result = serde_json::json!({
+            "resolved_schedule": resolved_schedule,
+            "triggers": triggers
+        });
+        serde_json::to_string(&result)
+            .map_err(|e| PyValueError::new_err(format!("Failed to serialize result: {}", e)))
+    }
+
+    #[pyo3(signature = (schedule_json, mission_start_time_iso, mission_deadline_iso))]
+    pub fn optimize_schedule_py(
+        &self,
+        schedule_json: String,
+        mission_start_time_iso: Option<String>,
+        mission_deadline_iso: Option<String>,
+    ) -> PyResult<String> {
+        let schedule: Vec<crate::mission_model::TaskScheduleEntry> = serde_json::from_str(&schedule_json)
+            .map_err(|e| PyValueError::new_err(format!("Failed to parse schedule: {}", e)))?;
+
+        let start_time = mission_start_time_iso.map(|s| {
+            chrono::DateTime::parse_from_rfc3339(&s).map(|dt| dt.with_timezone(&chrono::Utc))
+        }).transpose().map_err(|e| PyValueError::new_err(format!("Invalid start time: {}", e)))?;
+
+        let deadline = mission_deadline_iso.map(|s| {
+            chrono::DateTime::parse_from_rfc3339(&s).map(|dt| dt.with_timezone(&chrono::Utc))
+        }).transpose().map_err(|e| PyValueError::new_err(format!("Invalid deadline: {}", e)))?;
+
+        let (triggers, makespan) = optimize_schedule(&schedule, start_time, deadline);
+        let result = serde_json::json!({
+            "triggers": triggers,
+            "makespan_min": makespan
+        });
+        serde_json::to_string(&result)
+            .map_err(|e| PyValueError::new_err(format!("Failed to serialize result: {}", e)))
+    }
 }
 
 // Pure Rust helper function, completely outside the #[pymethods] block
@@ -227,4 +323,219 @@ fn compute_pareto_front(alternatives: &[MissionAlternative]) -> Vec<MissionAlter
     }
 
     pareto_front
+}
+
+// ============================================================================
+// STAGE 4: Predictive Risk Evaluation
+// ============================================================================
+
+/// Evaluates a list of capability predictions alongside the schedule to identify
+/// high-risk predictive states that require replanning or operator intervention.
+pub fn evaluate_predictive_risk(
+    predictions: &[crate::mission_contracts::CapabilityPrediction],
+    schedule: &[crate::mission_model::TaskScheduleEntry],
+) -> Vec<ReplanningTrigger> {
+    let mut triggers = Vec::new();
+
+    // Helper to check for high-risk keywords in rationale strings
+    let is_high_risk = |reason: &str| -> bool {
+        let lower = reason.to_lowercase();
+        lower.contains("reserve") ||
+        lower.contains("crosswind") ||
+        lower.contains("infeasible") ||
+        lower.contains("invalid") ||
+        lower.contains("exceeds") ||
+        lower.contains("null")
+    };
+
+    for pred in predictions {
+        let (is_risky, rationale) = match &pred.validation_status {
+            crate::mission_contracts::ValidationStatus::Unvalidated { reason } => {
+                (is_high_risk(reason), reason.clone())
+            }
+            crate::mission_contracts::ValidationStatus::Extrapolated { extrapolation_rationale, .. } => {
+                (is_high_risk(extrapolation_rationale), extrapolation_rationale.clone())
+            }
+            _ => (false, String::new()),
+        };
+
+        if is_risky {
+            // Attempt to map the prediction attribute to a scheduled task/resource
+            // For now, we use the attribute as the entity_id. In a fuller implementation,
+            // this could be parsed or matched against the schedule's task_ids.
+            let entity_id = pred.attribute.0.clone();
+            
+            // Determine severity based on keyword intensity
+            let severity = if rationale.to_lowercase().contains("infeasible") || 
+                              rationale.to_lowercase().contains("exceeds") {
+                SeverityLevel::Critical
+            } else {
+                SeverityLevel::High
+            };
+
+            triggers.push(ReplanningTrigger {
+                trigger_type: TriggerType::PredictiveFailure,
+                affected_resource_id: "unmapped".to_string(), // Can be enriched with schedule mapping
+                affected_entity_id: Some(entity_id),
+                severity,
+                rationale,
+                suggested_action: "Review prediction inputs, verify sensor data, and consider mission replanning or abort".to_string(),
+            });
+        }
+    }
+
+    triggers
+}
+
+// ============================================================================
+// STAGE 4: Resource Conflict Resolution
+// ============================================================================
+
+
+/// Resolves temporal overlaps and dependency constraints in a task schedule.
+/// Returns a conflict-free schedule with computed start/end times, and any triggers for unresolvable issues.
+
+// ============================================================================
+// STAGE 4: Resource Conflict Resolution
+// ============================================================================
+
+/// Resolves temporal overlaps and dependency constraints in a task schedule.
+/// Returns a conflict-free schedule with computed start/end times, and any triggers for unresolvable issues.
+pub fn resolve_resource_conflicts(
+    schedule: Vec<crate::mission_model::TaskScheduleEntry>,
+) -> (Vec<crate::mission_model::TaskScheduleEntry>, Vec<ReplanningTrigger>) {
+    let mut resolved_schedule = Vec::new();
+    let mut triggers = Vec::new();
+    
+    // Trackers for dependency and resource availability
+    let mut task_end_times: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+    let mut resource_end_times: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+    let mut resolved_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+    
+    // Preserve original index for deterministic fallback sorting
+    let mut indexed_remaining: Vec<(usize, crate::mission_model::TaskScheduleEntry)> = 
+        schedule.into_iter().enumerate().collect();
+    
+    while !indexed_remaining.is_empty() {
+        // Find all tasks whose dependencies are fully resolved
+        let mut ready: Vec<(usize, crate::mission_model::TaskScheduleEntry)> = indexed_remaining.iter()
+            .filter(|(_, entry)| {
+                entry.dependencies.iter().all(|dep| resolved_ids.contains(dep))
+            })
+            .cloned()
+            .collect();
+            
+        if ready.is_empty() {
+            // Cycle detected or unresolvable dependencies
+            triggers.push(ReplanningTrigger {
+                trigger_type: TriggerType::ResourceConflict,
+                affected_resource_id: "multiple".to_string(),
+                affected_entity_id: None,
+                severity: SeverityLevel::Critical,
+                rationale: "Dependency cycle detected or unresolvable dependencies in schedule".to_string(),
+                suggested_action: "Review task dependencies for cycles or missing prerequisite tasks".to_string(),
+            });
+            break; // Avoid infinite loop
+        }
+        
+        // Sort ready tasks: highest priority first, then original index (deterministic)
+        ready.sort_by(|a, b| {
+            let prio_a = a.1.priority.unwrap_or(0);
+            let prio_b = b.1.priority.unwrap_or(0);
+            prio_b.cmp(&prio_a).then_with(|| a.0.cmp(&b.0))
+        });
+        
+        // Extract the highest-priority ready task
+        let (orig_idx, mut task) = ready.remove(0);
+        indexed_remaining.retain(|(idx, _)| *idx != orig_idx);
+        
+        // Calculate earliest possible start time
+        let mut earliest_start = 0.0;
+        
+        // 1. Respect dependency completion times
+        for dep in &task.dependencies {
+            if let Some(&dep_end) = task_end_times.get(dep) {
+                if dep_end > earliest_start {
+                    earliest_start = dep_end;
+                }
+            }
+        }
+        
+        // 2. Respect resource availability
+        let resource_last_end = resource_end_times.entry(task.resource_id.clone()).or_insert(0.0);
+        if *resource_last_end > earliest_start {
+            earliest_start = *resource_last_end;
+        }
+        
+        // Assign computed times
+        task.start_time_min = Some(earliest_start);
+        task.end_time_min = Some(earliest_start + task.estimated_duration_min);
+        
+        // Update trackers
+        task_end_times.insert(task.task_id.clone(), task.end_time_min.unwrap());
+        *resource_end_times.get_mut(&task.resource_id).unwrap() = task.end_time_min.unwrap();
+        resolved_ids.insert(task.task_id.clone());
+        
+        resolved_schedule.push(task);
+    }
+    
+    // Handle any tasks that could not be scheduled due to cycles
+    for (_, task) in indexed_remaining {
+        triggers.push(ReplanningTrigger {
+            trigger_type: TriggerType::ResourceConflict,
+            affected_resource_id: task.resource_id.clone(),
+            affected_entity_id: Some(task.task_id.clone()),
+            severity: SeverityLevel::High,
+            rationale: format!("Task could not be scheduled due to unmet dependencies: {:?}", task.dependencies),
+            suggested_action: "Review and repair task dependency graph".to_string(),
+        });
+        resolved_schedule.push(task); // Return unscheduled tasks with None times
+    }
+    
+    (resolved_schedule, triggers)
+}
+
+// ============================================================================
+// STAGE 4: Deadline-Aware Optimization
+// ============================================================================
+
+use chrono::{DateTime, Utc};
+
+/// Evaluates if the resolved schedule meets the mission deadline.
+/// Returns any deadline violation triggers and the total computed makespan in minutes.
+pub fn optimize_schedule(
+    schedule: &[crate::mission_model::TaskScheduleEntry],
+    mission_start_time: Option<DateTime<Utc>>,
+    mission_deadline: Option<DateTime<Utc>>,
+) -> (Vec<ReplanningTrigger>, f64) {
+    let mut triggers = Vec::new();
+    
+    // Calculate the total makespan (maximum end time across all tasks)
+    let makespan_min = schedule
+        .iter()
+        .filter_map(|entry| entry.end_time_min)
+        .fold(0.0, f64::max);
+    
+    // Check against deadline if both start time and deadline are provided
+    if let (Some(start), Some(deadline)) = (mission_start_time, mission_deadline) {
+        let allowed_duration_min = (deadline - start).num_minutes() as f64;
+        
+        if makespan_min > allowed_duration_min {
+            let overrun_min = makespan_min - allowed_duration_min;
+            
+            triggers.push(ReplanningTrigger {
+                trigger_type: TriggerType::DeadlineViolation,
+                affected_resource_id: "mission".to_string(),
+                affected_entity_id: None,
+                severity: SeverityLevel::Critical,
+                rationale: format!(
+                    "Schedule makespan ({:.2} min) exceeds allowed mission duration ({:.2} min) by {:.2} min",
+                    makespan_min, allowed_duration_min, overrun_min
+                ),
+                suggested_action: "Drop lowest-priority optional tasks, parallelize independent tasks, or request deadline extension".to_string(),
+            });
+        }
+    }
+    
+    (triggers, makespan_min)
 }

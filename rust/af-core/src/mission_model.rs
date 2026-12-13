@@ -82,11 +82,18 @@ pub struct TransitSegment {
 }
 
 /// Represents the execution planning overlay for a specific task.
-/// Decouples "what" (Task) from "who, how long, and when" (Schedule Entry).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TaskScheduleEntry {
     pub task_id: String,
     pub resource_id: String,
     pub estimated_duration_min: f64,
     pub dependencies: Vec<String>, // Task IDs or Segment IDs that must complete first
+    
+    // STAGE 4: Optional temporal and priority fields for conflict resolution
+    #[serde(default)]
+    pub start_time_min: Option<f64>,
+    #[serde(default)]
+    pub end_time_min: Option<f64>,
+    #[serde(default)]
+    pub priority: Option<i32>,
 }
