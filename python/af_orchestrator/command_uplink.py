@@ -1,0 +1,94 @@
+"""
+STAGE 7B-3: Command Uplink Manager
+
+Translates Aeroforge task schedules into MAVLink commands with safety validation.
+"""
+
+import time
+from typing import Dict, Any, List, Optional
+from .flight_controller_bridge import FlightControllerBridge
+
+# MAVLink command IDs
+MAV_CMD_NAV_WAYPOINT = 16
+MAV_CMD_NAV_TAKEOFF = 22
+MAV_CMD_NAV_LAND = 21
+MAV_CMD_DO_SET_MODE = 176
+
+class CommandUplinkManager:
+    """
+    Validates and uplinks commands to the flight controller.
+    """
+    
+    def __init__(self, bridge: FlightControllerBridge):
+        self.bridge = bridge
+        self.command_log: List[Dict[str, Any]] = []
+        self.pending_acks: Dict[int, Dict[str, Any]] = {}
+    
+    def validate_command(self, command: Dict[str, Any]) -> Dict[str, Any]:
+        """Validates a command against safety constraints before uplink."""
+        validation = {
+            "command_id": command.get("command_id"),
+            "is_valid": True,
+            "violations": []
+        }
+        
+        # Safety checks
+        if command.get("type") == "WAYPOINT":
+            alt = command.get("altitude_m", 0)
+            if alt < 0:
+                validation["is_valid"] = False
+                validation["violations"].append("Negative altitude not permitted")
+            if alt > 120:
+                validation["violations"].append("Altitude exceeds 120m regulatory limit")
+                validation["is_valid"] = False
+        
+        return validation
+    
+    def uplink_waypoint(self, lat: float, lon: float, alt_m: float, seq: int) -> bool:
+        """Uplinks a single waypoint."""
+        command = {
+            "command_id": f"WP-{seq}",
+            "type": "WAYPOINT",
+            "latitude": lat,
+            "longitude": lon,
+            "altitude_m": alt_m,
+            "sequence": seq
+        }
+        
+        validation = self.validate_command(command)
+        if not validation["is_valid"]:
+            self.command_log.append({**command, "status": "REJECTED", "violations": validation["violations"]})
+            return False
+        
+        if not self.bridge.is_connected():
+            self.command_log.append({**command, "status": "NO_CONNECTION"})
+            return False
+        
+        # Send via MAVLink MISSION_ITEM
+        try:
+            self.bridge.connection.mav.mission_item_send(
+                self.bridge.connection.target_system,
+                self.bridge.connection.target_component,
+                seq, 0,  # frame, current
+                MAV_CMD_NAV_WAYPOINT,
+                0,  # command (auto)
+                1,  # autocontinue
+                0, 0, 0, 0,  # params (not used for basic waypoint)
+                lat, lon, alt_m
+            )
+            self.command_log.append({**command, "status": "SENT", "timestamp": time.time()})
+            return True
+        except Exception as e:
+            self.command_log.append({**command, "status": "ERROR", "error": str(e)})
+            return False
+    
+    def uplink_takeoff(self, alt_m: float) -> bool:
+        """Commands takeoff to specified altitude."""
+        return self.bridge.send_command_long(MAV_CMD_NAV_TAKEOFF, [0, 0, 0, 0, 0, 0, alt_m])
+    
+    def uplink_land(self) -> bool:
+        """Commands landing."""
+        return self.bridge.send_command_long(MAV_CMD_NAV_LAND, [0, 0, 0, 0, 0, 0, 0])
+    
+    def get_command_log(self) -> List[Dict[str, Any]]:
+        return self.command_log.copy()
