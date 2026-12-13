@@ -1,92 +1,62 @@
 # AeroForge Core (AF)
 **Aerospace Intelligence, Autonomous Systems & Engineering Innovation**  
-*Blueprint: AF Production Blueprint v2.0 | Stage 1: Aerospace Intelligence Foundation*
+*Governing Architecture: AF Production Blueprint v2.0*
 
 ## Overview
-AeroForge Core is the foundational intelligence layer for aerospace mission execution. It provides:
-- **Generic, Extensible State Modeling**: Schema-driven entity representation without hardcoded aircraft/sensor structs.
-- **Policy-Based Uncertainty Management**: Metadata-driven tolerance validation with fail-closed safety for unknown parameters.
-- **Dynamic Reality Snapshots**: Real-time aggregation of validated aerospace state with full provenance tracking.
-- **Tamper-Evident Archiving**: Cryptographic hash-chain logging for operational integrity and post-mission forensics.
+AeroForge Core is a high-integrity, fail-closed mission intelligence and constraint-evaluation engine designed for aerospace autonomy. It strictly separates measured reality from predictive models, enforces hard/soft constraint hierarchies, provides real-time constraint solving, and delivers defensible, auditable capability predictions with full hardware-in-the-loop (HITL) support.
 
 ## Architecture
-- **Rust (`rust/af-core`)**: High-performance, memory-safe core logic (state management, uncertainty validation, schema parsing). Exposed to Python via PyO3.
-- **Python (`python/af_orchestrator`)**: Mission orchestration, external data ingestion, and tamper-evident SQLite archiving.
-- **Schemas (`schemas/`)**: JSON-defined entity schemas (e.g., `aircraft.json`, `environment.json`) loaded at runtime.
+- **Rust (`rust/af-core`)**: High-performance, memory-safe core logic (state management, uncertainty validation, predictive modeling, constraint evaluation). Exposed to Python via PyO3.
+- **Python (`python/af_orchestrator`)**: Mission orchestration, external data ingestion (MAVLink), real-time CSP solving, HITL bridging, and tamper-evident SQLite archiving.
+- **Schemas (`schemas/`)**: JSON-defined entity schemas loaded at runtime.
 
-## Build & Installation
-Requires Rust 1.70+ and Python 3.10+.
+## ✅ Validated Capabilities (Stages 1–7)
 
+### Stage 1: Reality Model Foundation
+- Generic, extensible state modeling (`AfStateUpdate`, `RealityModel`).
+- Policy-based uncertainty management with fail-closed safety.
+- Dynamic reality snapshots with full provenance tracking.
 
-# 1. Create and activate a Python virtual environment
-python3 -m venv .venv
-source .venv/bin/activate
+### Stage 2: Constraint Evaluation & Modeling
+- Fail-closed execution: Hard gates strictly block mission execution on missing/unreliable evidence.
+- Evidence quality tracking (`Valid`, `Contradicted`, `Unknown`, `Stale`).
+- High-frequency ingestion path validated (~870 steps/sec).
 
-# 2. Install build dependencies
-pip install maturin
+### Stage 3: Predictive Capability Modeling
+- Production Rust implementation of `predict_fuel_endurance`, `predict_link_reliability`, and `predict_mission_duration`.
+- Fail-closed design: Returns `Null` and `Unvalidated` for NaN, missing, or physically infeasible inputs (e.g., crosswind > TAS).
+- DAG-based critical path scheduling with topological sort and cycle detection.
 
-# 3. Build and install the Rust extension
-cd rust/af-core
-maturin develop --release
-cd ../..
+### Stage 4: Advanced Task Graph Optimization
+- Predictive risk evaluation against mission schedules.
+- Deterministic resource conflict resolution (serialization).
+- Deadline-aware optimization with makespan verification.
 
-# 4. Run validation tests
-python3 -m pytest tests/  # (Tests to be added in Stage 2)
+### Stage 5: Real Telemetry Integration
+- MAVLink `.tlog` parser converting raw bytes to `AfStateUpdate` JSON.
+- Deterministic, content-derived SHA-256 provenance hashing.
+- **TamperEvidentArchive**: Cryptographic hash-chain logging for operational integrity and post-mission forensics.
 
-# AEROFORGE (AF) Core
+### Stage 6: Anomaly Detection & Incident Forensics
+- Automated deviation detection comparing actual telemetry against Stage 3 prediction bounds.
+- Model validation engine calculating MAE/RMSE and flagging recalibration needs.
+- Forensic replay engine reconstructing timelines from the tamper-evident archive.
+- Regulatory compliance reporter generating FAA/EASA-ready audit documentation.
 
-**Governing Architecture:** AF Production Blueprint v2.0  
-**Current Status:** Stage 2 (Integration) & Stage 3 (Predictive Reference Models) Validated.
-
-AEROFORGE (AF) is a high-integrity, fail-closed mission intelligence and constraint-evaluation engine designed for aerospace autonomy. It strictly separates measured reality from predictive models, enforces hard/soft constraint hierarchies, and provides defensible, auditable capability predictions.
-
-## 🏗️ Architecture Overview
-
-- **`rust/af-core/`**: The high-performance, safety-critical Rust core. Implements the `AfStateUpdate`, `RealityModel`, `UncertaintyManager`, and `CapabilityPrediction` contracts. Exposed to Python via PyO3.
-- **`python/af_orchestrator/`**: The Python integration layer that bridges external data sources (simulators, telemetry) to the Rust core.
-- **`tests/`**: Comprehensive integration and reference-model tests validating contract adherence, temporal logic, and mathematical defensibility.
-- **`schemas/`**: JSON schema definitions for aircraft and environment state.
-
-## ✅ Validated Capabilities
-
-### Stage 2: Reality Model & Constraint Integration
-- **Fail-Closed Execution**: Hard gates strictly block mission execution on missing or unreliable evidence.
-- **Evidence Quality Tracking**: Distinguishes between `Valid`, `Contradicted`, and `Unknown` data sources.
-- **High-Frequency Ingestion**: Python-to-Rust ingestion path tested at ~870 steps/sec (~1.15ms/step) on local development hardware. In a controlled 600-step JSBSim simulation, history retention resulted in ~0.02 MB memory growth. (Note: Long-term production deployments require active history pruning, as the current reference implementation retains an unbounded history vector).
-- **Numerical Contradiction Detection**: Automatically flags state deviations exceeding registered tolerance policies.
-
-### Stage 3: Predictive Intelligence (Production Implementation Validated)
-- **Production Rust Implementation**: Three mathematically rigorous prediction functions (`predict_fuel_endurance`, `predict_link_reliability`, `predict_mission_duration`) implemented in `rust/af-core/src/prediction.rs` with PyO3 bindings.
-- **Fail-Closed Design**: Models explicitly return `StateValue::Null` and `ValidationStatus::Unvalidated` when inputs are missing, NaN, or physically infeasible (e.g., crosswind exceeding true airspeed, dependency cycles detected).
-- **DAG-Based Critical Path Scheduling**: Mission duration prediction implements topological sort with cycle detection and resource serialization, correctly handling parallel and sequential task execution across multiple resources.
-- **Python-Rust Equivalence Validated**: All three prediction models produce mathematically equivalent outputs (within `1e-6` tolerance) when given identical inputs, verified by dedicated equivalence tests.
-- **Comprehensive Test Coverage**: 15 Rust unit tests covering nominal, boundary, adversarial, and complex scheduling scenarios, all passing.
-- **Backward Compatibility**: Existing `Task` contract remains completely untouched. New scheduling metadata isolated in separate `TransitSegment` and `TaskScheduleEntry` structs.
-
-### Stage 3: Predictive Intelligence (Reference Models)
-- **Fuel Endurance Prediction**: Mass-flow-based calculation with strict reserve handling and fail-closed rejection of invalid/NaN inputs.
-- **Link Reliability Modeling**: 3D slant-range Free Space Path Loss (FSPL) calculation outputting a heuristic risk score (explicitly not a calibrated probability).
-- **Mission Duration Estimation**: Critical-path task graph evaluation with meteorological wind-triangle ground speed calculations and crosswind infeasibility detection.
+### Stage 7: Real-Time Constraint Solving & HITL
+- **CSP Solver**: Interval arithmetic for constraint propagation with threshold semantics.
+- **Real-Time Enforcement Loop**: Background threading executing at configurable frequencies (validated at 10 Hz).
+- **Infeasibility Resolver**: Graceful degradation strategies (ABORT_MISSION, RELAX_SOFT).
+- **HITL Bridge**: Bidirectional MAVLink v2 communication (UDP/TCP/Serial) with PX4/ArduPilot.
+- **Sensor Abstraction**: Calibration offset/gain application with uncertainty propagation.
+- **Command Uplink**: Safety validation before uplink (e.g., altitude limits).
+- **Latency Monitor**: Round-trip latency tracking with statistical analysis and degradation detection.
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 - Rust (1.70+)
 - Python 3.10+
-- `jsbsim` Python package (for simulation testing)
+- `pymavlink`, `maturin`
 
-### Setup
-```bash
-# Clone the repository
-git clone https://github.com/Tafara-T/aeroforge-core.git
-cd aeroforge-core
-
-# Build the Rust core
-cd rust/af-core
-cargo build --release
-
-# (Optional) Set up Python virtual environment
-cd ../..
-python3 -m venv .venv
-source .venv/bin/activate
-pip install jsbsim
+### Setup & Build
