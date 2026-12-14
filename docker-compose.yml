@@ -1,0 +1,73 @@
+# ==============================================================================
+# AEROFORGE CORE - EDGE DEPLOYMENT ORCHESTRATION
+# Governing Architecture: AF Production Blueprint v2.0
+# ==============================================================================
+
+version: '3.8'
+
+services:
+  # --------------------------------------------------------------------------
+  # AeroForge Core Orchestrator
+  # --------------------------------------------------------------------------
+  aeroforge-core:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aeroforge-core
+    restart: unless-stopped
+    
+    # Run with host network for low-latency MAVLink UDP communication
+    # Alternatively, use port mapping: ports: ["14540:14540/udp"]
+    network_mode: "host"
+    
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ARCHIVE_PATH=/var/lib/aeroforge/archive/aeroforge.db
+      - MAVLINK_PORT=14540
+      - LOG_LEVEL=INFO
+      # Add API keys or secure comms credentials here if needed
+      # - WIREGUARD_CONF=/etc/wireguard/wg0.conf
+    
+    volumes:
+      # Persistent volume for tamper-evident SQLite archive
+      - aeroforge-data:/var/lib/aeroforge/archive
+      # Optional: Mount local schemas or mission plans
+      # - ./missions:/app/missions:ro
+    
+    # Security: Drop all capabilities except what's strictly needed
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE  # Only if binding to privileged ports (<1024)
+    
+    # Resource limits (adjust based on edge hardware, e.g., Jetson Orin)
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  # --------------------------------------------------------------------------
+  # (Optional) MAVLink SITL / Proxy for Local HITL Testing
+  # Uncomment to enable local Software-In-The-Loop testing
+  # --------------------------------------------------------------------------
+  # mavproxy:
+  #   image: ardupilot/mavproxy:latest
+  #   container_name: aeroforge-mavproxy
+  #   network_mode: "host"
+  #   command: >
+  #     mavproxy.py --master=udp:0.0.0.0:14550 --out=udp:127.0.0.1:14540
+  #   depends_on:
+  #     - aeroforge-core
+
+volumes:
+  aeroforge-data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      # Bind to a secure, encrypted host directory in production
+      device: /opt/aeroforge/data 

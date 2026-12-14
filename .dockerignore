@@ -1,0 +1,29 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+.venv
+venv
+ENV
+
+# Rust
+rust/af-core/target
+*.rs.bk
+
+# Testing & Docs
+tests/
+*.md
+docs/
+
+# IDE
+.vscode
+.idea
+ 
+# external_entities
+*.zip
+*.bak
+*test.db
