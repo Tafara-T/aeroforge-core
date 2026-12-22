@@ -50,11 +50,12 @@ class SwarmStateManager:
         if (current_time_s - last_update) > self.max_stale_time_s:
             return False
         
-        # Check hard safety constraints (e.g., battery > 20%, status != FAILED)
-        battery_val = state.get("battery_level", {}).get("value", {}).get("value", 100.0)
-        status = state.get("status", "OK")
+        # NON-NEGOTIABLE: Fail-closed. Missing safety data defaults to UNHEALTHY.
+        # Do NOT default to 100.0. If missing, it evaluates to 0.0 or fails the check.
+        battery_val = state.get("battery_level", {}).get("value", {}).get("value", 0.0)
+        status = state.get("status", "UNKNOWN")
         
-        return battery_val > 20.0 and status != "FAILED"
+        return battery_val > 20.0 and status == "OK"
     
     def get_healthy_agents(self, current_time_s: float) -> List[str]:
         return [aid for aid in self.agent_states if self.is_agent_healthy(aid, current_time_s)]

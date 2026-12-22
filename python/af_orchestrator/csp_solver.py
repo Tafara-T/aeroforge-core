@@ -122,11 +122,9 @@ def solve_csp(
             state_center = state_domain.center()
             required_center = required_interval.center()
             
-            # Feasible if state >= required (threshold semantics)
-            # OR if within 5% tolerance of required (for exact-match constraints)
-            tolerance = max(0.001, abs(required_center) * 0.05)
-            
-            if state_center >= required_center or abs(state_center - required_center) <= tolerance:
+            # NON-NEGOTIABLE: Hard gates use strict threshold semantics.
+            # No implicit tolerance. State must be >= required value.
+            if state_center >= required_center:
                 # Constraint satisfied; margin is how far above the threshold
                 margin_value = state_center - required_center
                 margins[constraint.get("constraint_id")] = max(0.0, margin_value)

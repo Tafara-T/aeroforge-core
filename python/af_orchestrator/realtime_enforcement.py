@@ -22,8 +22,11 @@ class RealtimeEnforcementLoop:
         control_domains: Optional[Dict[str, Interval]] = None,
         action_callback: Optional[Callable[[Dict[str, Any]], None]] = None
     ):
-        self.frequency_hz = frequency_hz
-        self.period = 1.0 / frequency_hz
+        # NON-NEGOTIABLE: Validate frequency to prevent division by zero or tight loops
+        if frequency_hz <= 0:
+            raise ValueError(f"NON-NEGOTIABLE: Enforcement frequency must be > 0 Hz. Received: {frequency_hz}")
+        self.frequency_hz = float(frequency_hz)
+        self.period = 1.0 / self.frequency_hz
         self.state_provider = state_provider
         self.constraint_provider = constraint_provider
         self.control_domains = control_domains or {}

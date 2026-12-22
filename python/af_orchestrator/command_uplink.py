@@ -83,7 +83,36 @@ class CommandUplinkManager:
             return False
     
     def uplink_takeoff(self, alt_m: float) -> bool:
-        """Commands takeoff to specified altitude."""
+        """Commands takeoff to specified altitude with safety validation."""
+        # NON-NEGOTIABLE: Validate connection before sending commands
+        if not self.bridge.is_connected():
+            self.command_log.append({
+                "command": "TAKEOFF",
+                "status": "REJECTED",
+                "reason": "Flight controller bridge is not connected",
+                "timestamp": time.time()
+            })
+            return False
+        
+        # NON-NEGOTIABLE: Validate altitude bounds
+        MAX_SAFE_ALTITUDE_M = 120.0
+        if alt_m < 0.0:
+            self.command_log.append({
+                "command": "TAKEOFF",
+                "status": "REJECTED",
+                "reason": f"Negative altitude rejected: {alt_m}m",
+                "timestamp": time.time()
+            })
+            return False
+        if alt_m > MAX_SAFE_ALTITUDE_M:
+            self.command_log.append({
+                "command": "TAKEOFF",
+                "status": "REJECTED",
+                "reason": f"Altitude exceeds safe limit ({MAX_SAFE_ALTITUDE_M}m): {alt_m}m",
+                "timestamp": time.time()
+            })
+            return False
+        
         return self.bridge.send_command_long(MAV_CMD_NAV_TAKEOFF, [0, 0, 0, 0, 0, 0, alt_m])
     
     def uplink_land(self) -> bool:

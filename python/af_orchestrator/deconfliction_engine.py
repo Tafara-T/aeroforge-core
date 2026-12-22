@@ -39,11 +39,15 @@ def check_4d_deconfliction(
             traj_a = trajectories[i]
             traj_b = trajectories[j]
             
-            # Invariant 5: If an agent is disconnected, treat its trajectory as a static hazard
-            # or assume it will execute a predefined safe behavior (e.g., hold position)
+            # Invariant 5: Loss of communication triggers safe behavior.
+            # A lost agent is treated as a static hazard at its last known waypoint
+            # with a massively expanded exclusion zone to force deconfliction.
+            LOST_COMMS_EXCLUSION_ZONE_M = 500.0  # 500m static hazard radius
+            
             if traj_a.get("comms_status") == "LOST":
-                # Simplified: assume it holds its last known waypoint indefinitely
-                pass 
+                # Force a conflict if the other agent comes anywhere near the last known position
+                # We simulate this by artificially inflating the separation threshold for this pair
+                base_separation_m = max(base_separation_m, LOST_COMMS_EXCLUSION_ZONE_M)
             
             for wp_a in traj_a["waypoints"]:
                 for wp_b in traj_b["waypoints"]:

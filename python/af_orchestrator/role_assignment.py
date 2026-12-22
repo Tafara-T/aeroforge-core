@@ -46,16 +46,21 @@ def reassign_orphaned_tasks(
             if all(cap in agent_caps for cap in req_caps):
                 # Check if this reassignment overloads the agent (consequential change)
                 current_task_count = sum(1 for tid, aid in new_allocations.items() if aid == agent["agent_id"])
-                if current_task_count >= 2:  # Arbitrary threshold for demo
+                if current_task_count >= 2:  # Threshold for consequential change
+                    # NON-NEGOTIABLE: Do NOT assign. Block execution pending human authorization.
                     requires_human_authorization = True
+                    permanently_unallocated.append(task["task_id"])
                     audit_log.append({
                         "timestamp": time.time(),
-                        "action": "REASSIGNMENT_FLAGGED",
+                        "action": "REASSIGNMENT_BLOCKED_PENDING_AUTH",
                         "task_id": task["task_id"],
                         "target_agent": agent["agent_id"],
-                        "reason": "Target agent approaching workload limit; requires human authorization"
+                        "reason": "Target agent approaching workload limit; human authorization required before execution"
                     })
+                    assigned = True  # Mark as "handled" (by blocking it)
+                    break
                 
+                # Safe to assign (no overload)
                 new_allocations[task["task_id"]] = agent["agent_id"]
                 successfully_reassigned.append(task["task_id"])
                 audit_log.append({
