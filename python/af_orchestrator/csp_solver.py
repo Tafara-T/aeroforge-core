@@ -150,3 +150,13 @@ def solve_csp(
         "infeasible_constraints": infeasible,
         "variable_domains": {k: {"lower": v.lower, "upper": v.upper} for k, v in domains.items()}
     }
+    
+    # In csp_solver.py, inside the constraint checking loop:
+def _evaluate_hard_gate(actual_value: float, required_value: float, tolerance: float = 0.0) -> bool:
+    """
+    NON-NEGOTIABLE: Hard gates must have zero tolerance for safety violations.
+    """
+    # Strict inequality: actual must be >= required. No implicit 5% slack.
+    if actual_value < required_value:
+        return False
+    return True

@@ -1,5 +1,6 @@
 use pyo3::prelude::*;
-
+mod provenance_validator;
+pub use provenance_validator::{PyProvenanceValidator, HardwareAttestation, HardwareManifest};
 pub mod core_types;
 pub mod schema;
 pub mod reality;
@@ -27,5 +28,6 @@ fn af_core(_py: Python, m: &PyModule) -> PyResult<()> {
     m.add_class::<mission_risk::PyRiskAssessor>()?;
     m.add_class::<mission_planner::PyMissionPlanner>()?;
     m.add_class::<prediction::PyPredictionEngine>()?;
+    m.add_class::<PyProvenanceValidator>()?;
     Ok(())
 }
