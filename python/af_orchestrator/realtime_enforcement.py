@@ -22,9 +22,10 @@ class RealtimeEnforcementLoop:
         control_domains: Optional[Dict[str, Interval]] = None,
         action_callback: Optional[Callable[[Dict[str, Any]], None]] = None
     ):
-        # NON-NEGOTIABLE: Validate frequency to prevent division by zero or tight loops
-        if frequency_hz <= 0:
-            raise ValueError(f"NON-NEGOTIABLE: Enforcement frequency must be > 0 Hz. Received: {frequency_hz}")
+        # NON-NEGOTIABLE: Validate frequency to prevent division by zero, tight loops, or non-finite values
+        import math
+        if not math.isfinite(frequency_hz) or frequency_hz <= 0:
+            raise ValueError(f"NON-NEGOTIABLE: Enforcement frequency must be finite and > 0 Hz. Received: {frequency_hz}")
         self.frequency_hz = float(frequency_hz)
         self.period = 1.0 / self.frequency_hz
         self.state_provider = state_provider
@@ -81,8 +82,13 @@ class RealtimeEnforcementLoop:
             self._last_result = result
             self._iteration_count += 1
         
-        if self.action_callback:
+        # NON-NEGOTIABLE: Only invoke callback with feasible, validated results
+        # Infeasible results trigger safe fallback (no action)
+        if self.action_callback and result.get("is_feasible", False):
             self.action_callback(result)
+        elif not result.get("is_feasible", False):
+            # Log infeasible result for audit trail
+            self._last_infeasible_result = result
     
     def get_last_result(self) -> Optional[Dict[str, Any]]:
         with self._lock:

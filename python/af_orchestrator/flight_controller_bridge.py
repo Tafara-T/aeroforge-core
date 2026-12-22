@@ -20,6 +20,7 @@ class FlightControllerBridge:
         self.connection: Optional[mavutil.mavlink_connection] = None
         self._connected = False
         self._heartbeat_timeout_s = 5.0
+        self._last_heartbeat_time = 0.0
     
     def connect(self) -> bool:
         """Establishes connection and waits for heartbeat."""
@@ -29,6 +30,7 @@ class FlightControllerBridge:
             msg = self.connection.wait_heartbeat(timeout=self._heartbeat_timeout_s)
             if msg:
                 self._connected = True
+                self._last_heartbeat_time = time.time()
                 return True
             return False
         except Exception:
@@ -45,7 +47,15 @@ class FlightControllerBridge:
         self._connected = False
     
     def is_connected(self) -> bool:
-        return self._connected
+        """Returns True only if connected AND heartbeat received within timeout."""
+        if not self._connected:
+            return False
+        # Check if heartbeat is stale
+        import time
+        if time.time() - self._last_heartbeat_time > self._heartbeat_timeout_s:
+            self._connected = False
+            return False
+        return True
     
     def receive_telemetry(self, timeout_s: float = 0.1) -> Optional[Dict[str, Any]]:
         """Receives the next MAVLink message and converts to Aeroforge format."""

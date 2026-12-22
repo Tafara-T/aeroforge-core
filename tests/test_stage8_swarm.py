@@ -100,13 +100,13 @@ def main():
             tasks=tasks_all,
             healthy_agents=healthy_agents,
             max_agent_workload_min=60.0
-        )
+    )
         
-        # Invariant 6: No duplicate ownership (agent_1's tasks are gone from its dict, moved to agent_2)
+    # Invariant 6: No duplicate ownership (agent_1's tasks are gone from its dict, moved to agent_2)
     assert "agent_1" not in reassign_result["updated_allocations"].values()
-        # Invariant 8: Consequential change (dropping T3 or overloading agent_2) flags human auth
+    # Invariant 8: Consequential change (dropping T3 or overloading agent_2) flags human auth
     assert reassign_result["requires_human_authorization"] is True
-        # Invariant 7: Audit log populated
+    # Invariant 7: Audit log populated
     assert len(reassign_result["audit_log"]) >= 2
     print("    ✓ PASS: Invariants 6, 7, 8 enforced (no duplicates, auditable, human auth flagged)")
         

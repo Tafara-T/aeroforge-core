@@ -210,7 +210,7 @@ def main():
         loop = RealtimeEnforcementLoop(frequency_hz=0.0)
         assert False, "BUG 6 REGRESSION: Zero frequency accepted"
     except ValueError as e:
-        assert "must be > 0" in str(e)
+        assert "must be finite and > 0" in str(e)
         print("    ✓ PASS: Zero frequency correctly rejected")
     
     # Test 2: Negative frequency should raise ValueError
@@ -218,7 +218,7 @@ def main():
         loop = RealtimeEnforcementLoop(frequency_hz=-5.0)
         assert False, "BUG 6 REGRESSION: Negative frequency accepted"
     except ValueError as e:
-        assert "must be > 0" in str(e)
+        assert "must be finite and > 0" in str(e)
         print("    ✓ PASS: Negative frequency correctly rejected")
     
     # Test 3: Valid frequency should work

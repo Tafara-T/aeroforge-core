@@ -56,8 +56,6 @@ def main():
         # Simulate telemetry for 3 agents (3 variables each = 9 observations)
         telemetry_updates = []
         for agent_id in agents:
-                    telemetry_updates = []
-        for agent_id in agents:
             telemetry_updates.extend([
                 {
                     "entity_id": agent_id,

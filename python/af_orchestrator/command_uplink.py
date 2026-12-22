@@ -5,6 +5,7 @@ Translates Aeroforge task schedules into MAVLink commands with safety validation
 """
 
 import time
+import math
 from typing import Dict, Any, List, Optional
 from .flight_controller_bridge import FlightControllerBridge
 
@@ -60,6 +61,15 @@ class CommandUplinkManager:
             self.command_log.append({**command, "status": "REJECTED", "violations": validation["violations"]})
             return False
         
+        # NON-NEGOTIABLE: Validate all numeric parameters are finite
+        if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(alt_m)):
+            self.command_log.append({
+                **command,
+                "status": "REJECTED",
+                "reason": f"Non-finite coordinates rejected: lat={lat}, lon={lon}, alt={alt_m}"
+            })
+            return False
+        
         if not self.bridge.is_connected():
             self.command_log.append({**command, "status": "NO_CONNECTION"})
             return False
@@ -94,8 +104,16 @@ class CommandUplinkManager:
             })
             return False
         
-        # NON-NEGOTIABLE: Validate altitude bounds
+        # NON-NEGOTIABLE: Validate altitude bounds and reject NaN/Inf
         MAX_SAFE_ALTITUDE_M = 120.0
+        if not math.isfinite(alt_m):
+            self.command_log.append({
+                "command": "TAKEOFF",
+                "status": "REJECTED",
+                "reason": f"Non-finite altitude rejected: {alt_m}",
+                "timestamp": time.time()
+            })
+            return False
         if alt_m < 0.0:
             self.command_log.append({
                 "command": "TAKEOFF",
@@ -116,7 +134,15 @@ class CommandUplinkManager:
         return self.bridge.send_command_long(MAV_CMD_NAV_TAKEOFF, [0, 0, 0, 0, 0, 0, alt_m])
     
     def uplink_land(self) -> bool:
-        """Commands landing."""
+        """Commands landing with connection validation."""
+        if not self.bridge.is_connected():
+            self.command_log.append({
+                "command": "LAND",
+                "status": "REJECTED",
+                "reason": "Flight controller bridge is not connected",
+                "timestamp": time.time()
+            })
+            return False
         return self.bridge.send_command_long(MAV_CMD_NAV_LAND, [0, 0, 0, 0, 0, 0, 0])
     
     def get_command_log(self) -> List[Dict[str, Any]]:
