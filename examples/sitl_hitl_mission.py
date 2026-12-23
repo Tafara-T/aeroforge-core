@@ -19,7 +19,7 @@ import af_core
 from pymavlink import mavutil
 
 # Configuration
-MAVLINK_ENDPOINT = "udp:127.0.0.1:14540"
+MAVLINK_ENDPOINT = "tcp:127.0.0.1:5760"
 AGENT_ID = "sitl_vehicle_01"
 MIN_BATTERY_PERCENT = 20.0
 

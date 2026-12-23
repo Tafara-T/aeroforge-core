@@ -100,7 +100,8 @@ impl PyAdvancedConstraintEvaluator {
    // Evaluate the constraint with explicit, fail-closed outcomes
    let outcome = match (&constraint.required_value, state_value) {
        (StateValue::Float { value: req, .. }, StateValue::Float { value: actual, .. }) => {
-           if (actual - req).abs() < 0.001 {
+           // NON-NEGOTIABLE: Threshold semantics. Actual must be >= required.
+           if *actual >= *req {
                ConstraintEvaluationOutcome::Satisfied
            } else {
                ConstraintEvaluationOutcome::Violated {
