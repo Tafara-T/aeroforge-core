@@ -315,3 +315,18 @@ python3 tests/test_stage7_realtime_hitl.py
 python3 tests/test_stage8_swarm.py
 python3 tests/test_full_e2e_swarm.py
 python3 tests/test_production_readiness.py
+## ⚠️ Known Limitations
+
+### Not Yet Validated
+- **Real MAVLink Integration**: The HITL script (`examples/sitl_hitl_mission.py`) is syntactically valid but has not been tested against real PX4 SITL or hardware. A mock server was attempted but had UDP/TCP connection issues. Validation against real PX4 is required before operational deployment.
+- **RAPTOR Findings 1-8**: The consolidated audit referenced 8 additional critical/high findings (CSP uncertainty handling, allocation validation, etc.) whose detailed descriptions were not provided. Fixes were applied based on identified symptoms, but comprehensive coverage of all 8 findings requires their full specifications.
+- **Large-Scale Swarm Performance**: Tested with 3-10 agents. Behavior at 100+ agents is unverified.
+- **Hardware Secure Boot Integration**: Stage 9 architecture is validated with mock attestations. Real secure boot integration with actual Pixhawk hardware is not yet implemented.
+
+### What IS Verified
+- All 12 test suites pass (80+ tests)
+- All 8 swarm invariants enforced
+- All 6 production readiness dimensions pass
+- All 6 critical safety bugs fixed and regression-tested
+- Stage 9 hardware provenance operational with mock attestations
+- NON-NEGOTIABLE safety requirement enforced at every layer
