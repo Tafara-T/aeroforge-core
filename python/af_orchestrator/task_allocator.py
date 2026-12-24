@@ -1,3 +1,4 @@
+import math
 """
 STAGE 8.2: Multi-Agent Task Allocator
 
@@ -34,6 +35,16 @@ def allocate_tasks(
         task_id = task["task_id"]
         required_caps = task.get("required_capabilities", [])
         duration = task.get("estimated_duration_min", 10.0)
+        
+        # NON-NEGOTIABLE: Validate duration to prevent workload corruption
+        if not math.isfinite(duration) or duration <= 0.0:
+            audit_log.append({
+                "timestamp": time.time(),
+                "action": "REJECT_TASK",
+                "task_id": task_id,
+                "reason": f"Invalid task duration: {duration} (must be finite and > 0)"
+            })
+            continue
         
         best_agent = None
         min_workload = float('inf')

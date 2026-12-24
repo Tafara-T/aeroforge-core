@@ -66,7 +66,11 @@ impl PyProvenanceValidator {
                     ));
                 }
 
-                // Check manufacturer signature (simplified string match for demo)
+                // WARNING: DEMO PLACEHOLDER ONLY
+                // NON-NEGOTIABLE FOR PRODUCTION: This must be replaced with actual cryptographic
+                // signature verification (e.g., ECDSA/RSA via `ring` or `openssl` crate).
+                // String equality does NOT establish authenticity of hardware attestation.
+                // See docs/THREAT_MODEL.md (Threat T-13/T-14) for residual risk details.
                 if approved_comp.manufacturer_signature != attestation.secure_boot_signature {
                     return Ok((
                         false,

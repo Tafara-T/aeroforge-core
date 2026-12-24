@@ -70,6 +70,23 @@ class CommandUplinkManager:
             })
             return False
         
+        # NON-NEGOTIABLE: Validate geographic bounds
+        if not (-90.0 <= lat <= 90.0):
+            self.command_log.append({
+                **command,
+                "status": "REJECTED",
+                "reason": f"Invalid latitude: {lat} (must be between -90.0 and 90.0)"
+            })
+            return False
+            
+        if not (-180.0 <= lon <= 180.0):
+            self.command_log.append({
+                **command,
+                "status": "REJECTED",
+                "reason": f"Invalid longitude: {lon} (must be between -180.0 and 180.0)"
+            })
+            return False
+        
         if not self.bridge.is_connected():
             self.command_log.append({**command, "status": "NO_CONNECTION"})
             return False
